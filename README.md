@@ -56,3 +56,7 @@ Methods of `Kern` also run inside interrupts, so they must not allocate memory.
 - Running code in place from flash (XIP), priority inheritance, Wi-Fi/BLE, and
   chips other than the ESP32-C3.
 - Integers are 32 bits wide and wrap on overflow.
+
+## License
+
+[MIT](LICENSE)

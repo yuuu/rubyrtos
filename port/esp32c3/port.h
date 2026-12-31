@@ -3,7 +3,7 @@
 #include <stdint.h>
 #define PORT_TASKS 8          /* Kern::MAX */
 #define PORT_STACK_WORDS 1024
-void port_init(void);                                   /* watchdogs off, interrupts masked */
+void port_init(void);                                   /* 80 MHz, watchdogs off, interrupts masked */
 void port_task(int id, int prio, void (*fn)(void));     /* id 0 is the idle task */
 void port_start(void) __attribute__((noreturn));        /* start the 1 ms tick, run the first task */
 int hw_irq_save(void);

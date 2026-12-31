@@ -8,12 +8,15 @@
 #define REG(a) (*(volatile uint32_t *)(a))
 #define UART0_FIFO        REG(0x60000000)
 #define UART0_STATUS      REG(0x6000001C)
+#define RTC_OPTIONS0      REG(0x60008000)
 #define RTC_WDTCONFIG0    REG(0x60008090)
 #define RTC_WDTWPROTECT   REG(0x600080A8)
 #define RTC_SWD_CONF      REG(0x600080AC)
 #define RTC_SWD_WPROTECT  REG(0x600080B0)
 #define TIMG0_WDTCONFIG0  REG(0x6001F048)
 #define TIMG0_WDTWPROTECT REG(0x6001F064)
+#define I2C_ANA_CONF0     REG(0x6000E040)
+#define I2C_ANA_CONFIG    REG(0x6000E044)
 #define SYSTIMER_CONF     REG(0x60023000)
 #define SYSTIMER_UNIT0_OP REG(0x60023004)
 #define SYSTIMER_TARGET0  REG(0x60023034)
@@ -21,6 +24,8 @@
 #define SYSTIMER_LOAD0    REG(0x60023050)
 #define SYSTIMER_INT_ENA  REG(0x60023064)
 #define SYSTIMER_INT_CLR  REG(0x6002306C)
+#define SYSTEM_CPU_PER    REG(0x600C0008)
+#define SYSTEM_SYSCLK     REG(0x600C0058)
 #define INTMTX_SYSTIMER0  REG(0x600C2094)
 #define CPU_INT_ENABLE    REG(0x600C2104)
 #define CPU_INT_TYPE      REG(0x600C2108)
@@ -182,9 +187,39 @@ uint32_t *trap_c(uint32_t *sp, uint32_t cause) {
   return task_sp[next];
 }
 
+/* The ROM leaves the CPU at 20 MHz, half the crystal's 40 MHz. This starts the
+   480 MHz PLL and takes 80 MHz from it, in the steps of ESP-IDF's rtc_clk_init.
+   160 MHz would also need the core voltage set for the chip. The UART and
+   SYSTIMER run from the crystal and keep their rates.
+   The ROM functions may use RAM that is later the heap: call this first. */
+void rom_i2c_writeReg(uint8_t block, uint8_t host, uint8_t reg, uint8_t data);
+void rom_i2c_writeReg_Mask(uint8_t block, uint8_t host, uint8_t reg, uint8_t msb, uint8_t lsb, uint8_t data);
+static void cpu_80mhz(void) {
+  enum { PLL = 0x66 };
+  I2C_ANA_CONFIG |= 0x3FFu << 8;              /* of the analog blocks, */
+  I2C_ANA_CONFIG &= ~(1u << 17);              /* open the bus to the PLL only */
+  RTC_OPTIONS0 &= ~(1u << 10 | 1u << 8 | 1u << 6);   /* power it up */
+  SYSTEM_CPU_PER |= 1u << 2;                  /* 480 MHz */
+  I2C_ANA_CONF0 &= ~(1u << 2);                /* calibrate */
+  I2C_ANA_CONF0 |= 1u << 3;
+  rom_i2c_writeReg(PLL, 0, 4, 0x6B);          /* the settings for a 40 MHz crystal */
+  rom_i2c_writeReg(PLL, 0, 2, 5 << 4);
+  rom_i2c_writeReg(PLL, 0, 3, 8);
+  rom_i2c_writeReg_Mask(PLL, 0, 5, 2, 0, 0);
+  rom_i2c_writeReg_Mask(PLL, 0, 5, 6, 4, 0);
+  rom_i2c_writeReg(PLL, 0, 6, 2 << 6 | 1 << 4 | 3);
+  rom_i2c_writeReg_Mask(PLL, 0, 9, 1, 0, 2);
+  rom_i2c_writeReg_Mask(PLL, 0, 6, 5, 4, 2);
+  rom_i2c_writeReg_Mask(PLL, 0, 6, 7, 6, 1);
+  SYSTEM_CPU_PER &= ~3u;                      /* 80 MHz */
+  SYSTEM_SYSCLK &= ~0x3FFu;                   /* divider 1 */
+  SYSTEM_SYSCLK = (SYSTEM_SYSCLK & ~(3u << 10)) | 1u << 10;   /* from the PLL */
+}
+
 void port_init(void) {
   __asm__ volatile("csrci mstatus, 8");
   CPU_INT_ENABLE = 0;
+  cpu_80mhz();
   RTC_WDTWPROTECT = 0x50D83AA1;  RTC_WDTCONFIG0 = 0;       RTC_WDTWPROTECT = 0;
   RTC_SWD_WPROTECT = 0x8F1D312A; RTC_SWD_CONF |= 1u << 31; RTC_SWD_WPROTECT = 0;
   TIMG0_WDTWPROTECT = 0x50D83AA1; TIMG0_WDTCONFIG0 = 0;    TIMG0_WDTWPROTECT = 0;

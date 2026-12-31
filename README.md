@@ -43,12 +43,13 @@ keep the garbage collector busy, and checks that those it holds do not change.
 Every second the demo also prints the worst values since boot, in microseconds:
 
 ```
-time late=29 irqoff=18 lost=0
+time prod=9 cons=29 irqoff=18 lost=0
 ```
 
-`late` is how long after its tick `prod` or `cons` got to run, `irqoff` the longest
+`prod` and `cons` are how long after its tick each task got to run; `cons` runs after
+`prod`, so its time includes the output of `prod`. `irqoff` is the longest
 time with interrupts off, and `lost` the number of ticks that never reached the kernel.
-The log check fails on a lost tick or a `late` of 500 us or more.
+The log check fails on a lost tick or a wake-up 500 us late or more.
 
 The heap is the data RAM left after the stacks, about 115 KB. An allocation that does
 not fit makes Spinel collect all garbage; if that is not enough, the firmware stops with

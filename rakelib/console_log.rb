@@ -4,7 +4,7 @@
 class ConsoleLog
   LINE = /^(prod|cons) (\d+) at=(\d+) hog=(\d+) sw=\d+\r?$/
   # The worst values since boot, in microseconds, and the ticks lost.
-  TIMING = /^time late=(\d+) irqoff=(\d+) lost=(\d+)\r?$/
+  TIMING = /^time prod=(\d+) cons=(\d+) irqoff=(\d+) lost=(\d+)\r?$/
   GC = /^gc runs=(\d+) strings=\d+ broken=(\d+)\r?$/
   PERIOD = 10
   MIN_PERIODS = 200 # enough for a timing report
@@ -23,13 +23,14 @@ class ConsoleLog
     @prod = wakes(rows, 'prod')
     @cons = wakes(rows, 'cons')
     @hog = rows.map { |row| row[3].to_i }
-    @late, @irq_off, @lost = numbers(TIMING).last
+    *@late, @irq_off, @lost = numbers(TIMING).last
     @gc = numbers(GC)
   end
 
   def summary
     ["#{@prod.size} periods, #{@prod.count { |due, at| due == at }} on the exact tick, worst #{worst} tick(s) late",
-     "worst wake-up #{@late.inspect} us, interrupts off #{@irq_off.inspect} us, #{@lost.inspect} tick(s) lost",
+     "worst wake-up of prod and cons #{@late.inspect} us",
+     "interrupts off #{@irq_off.inspect} us, #{@lost.inspect} tick(s) lost",
      "hog #{@hog.last.inspect}, #{@gc.last&.first.inspect} collections"].join("\n")
   end
 
@@ -66,10 +67,10 @@ class ConsoleLog
   end
 
   def timing_errors
-    return ['no timing report'] unless @late
+    return ['no timing report'] if @late.empty?
 
     errors = []
-    errors << "a task woke #{@late} us late" if @late >= MAX_LATE
+    errors << "a task woke #{@late.max} us late" if @late.max >= MAX_LATE
     errors << "#{@lost} ticks were lost" if @lost.positive?
     errors
   end

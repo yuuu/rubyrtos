@@ -4,17 +4,17 @@
 #include "app.h"
 #include "port.h"
 
-static unsigned late_max;     /* worst wake-up of the two control tasks, in us */
+static unsigned late_max[3];  /* worst wake-up of cons (1) and prod (2), in us */
 
 /* A line goes out whole: the lines of two tasks do not mix. */
 void hw_log(int task, int due, int now) {
   static unsigned hog;
   unsigned late = task == 3 ? 0 : port_late_us(due);
   int s = hw_irq_save();
-  if (late > late_max) late_max = late;
   if (task == 3) {
     hog++;
   } else {
+    if (late > late_max[task]) late_max[task] = late;
     con_puts(task == 1 ? "cons " : "prod "); con_putu(due);
     con_puts(" at="); con_putu(now);
     con_puts(" hog="); con_putu(hog);
@@ -27,7 +27,8 @@ void hw_log(int task, int due, int now) {
 
 void hw_log_timing(void) {
   int s = hw_irq_save();
-  con_puts("time late="); con_putu(late_max);
+  con_puts("time prod="); con_putu(late_max[2]);
+  con_puts(" cons="); con_putu(late_max[1]);
   con_puts(" irqoff="); con_putu(port_irq_off_us());
   con_puts(" lost="); con_putu(port_lost_ticks);
   con_puts("\n");

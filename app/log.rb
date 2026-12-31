@@ -4,4 +4,5 @@
 module Log
   ffi_func :hw_log, %i[int int int], :void
   ffi_func :hw_log_timing, [], :void
+  ffi_func :hw_log_gc, %i[int int int], :void
 end

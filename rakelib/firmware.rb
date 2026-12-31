@@ -13,7 +13,7 @@ module Firmware
   FLAGS = 'build/cflags'
   LINKER_SCRIPT = 'port/esp32c3/link.ld'
   MAIN = 'app/main.rb'
-  ENTRIES = %w[Kern.create Kern.schedule Kern.tick Tasks.consumer Tasks.producer Tasks.hog].freeze
+  ENTRIES = %w[Kern.create Kern.schedule Kern.tick Tasks.consumer Tasks.producer Tasks.hog Tasks.text].freeze
 
   LIB = "#{Toolchain::SPINEL_DIR}/lib".freeze
   RUNTIME = FileList["#{LIB}/*.c", "#{LIB}/regexp/*.c", "#{LIB}/newlib/sp_newlib.c"].exclude("#{LIB}/sp_net.c")

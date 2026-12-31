@@ -1,8 +1,8 @@
 ENTRY(_start)
 MEMORY
 {
-  iram (rwx) : ORIGIN = 0x40380000, LENGTH = 0x2C000
-  dram (rw)  : ORIGIN = 0x3FCAC000, LENGTH = 0x34000
+  iram (rwx) : ORIGIN = 0x40380000, LENGTH = 0x30000
+  dram (rw)  : ORIGIN = 0x3FCB0000, LENGTH = 0x30000
 }
 SECTIONS
 {

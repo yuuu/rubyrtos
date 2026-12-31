@@ -5,9 +5,10 @@ class ConsoleLog
   LINE = /^(prod|cons) (\d+) at=(\d+) hog=(\d+) sw=\d+\r?$/
   # The worst values since boot, in microseconds, and the ticks lost.
   TIMING = /^time late=(\d+) irqoff=(\d+) lost=(\d+)\r?$/
+  GC = /^gc runs=(\d+) strings=\d+ broken=(\d+)\r?$/
   PERIOD = 10
   MIN_PERIODS = 200 # enough for a timing report
-  MAX_LATE = 1000 # microseconds
+  MAX_LATE = 500 # microseconds
 
   def self.check(path)
     log = new(File.binread(path))
@@ -22,18 +23,21 @@ class ConsoleLog
     @prod = wakes(rows, 'prod')
     @cons = wakes(rows, 'cons')
     @hog = rows.map { |row| row[3].to_i }
-    @late, @irq_off, @lost = @text.scan(TIMING).last&.map(&:to_i)
+    @late, @irq_off, @lost = numbers(TIMING).last
+    @gc = numbers(GC)
   end
 
   def summary
-    "#{@prod.size} periods, #{@prod.count { |due, at| due == at }} on the exact tick, " \
-      "worst #{worst} tick(s) late, hog #{@hog.last || '-'}; " \
-      "worst wake-up #{@late || '-'} us, interrupts off #{@irq_off || '-'} us, #{@lost || '-'} tick(s) lost"
+    ["#{@prod.size} periods, #{@prod.count { |due, at| due == at }} on the exact tick, worst #{worst} tick(s) late",
+     "worst wake-up #{@late.inspect} us, interrupts off #{@irq_off.inspect} us, #{@lost.inspect} tick(s) lost",
+     "hog #{@hog.last.inspect}, #{@gc.last&.first.inspect} collections"].join("\n")
   end
 
   def errors = @errors ||= boot_errors + (enough? ? task_errors : ["only #{@prod.size} producer lines"])
 
   private
+
+  def numbers(pattern) = @text.scan(pattern).map { |row| row.map(&:to_i) }
 
   # { due tick => actual tick } of a task
   def wakes(rows, name)
@@ -70,8 +74,17 @@ class ConsoleLog
     errors
   end
 
+  def gc_errors
+    return ['fewer than two garbage collector reports'] if @gc.size < 2
+
+    errors = []
+    errors << 'the garbage collector did not keep running' if @gc.last.first <= @gc.first.first
+    errors << "#{@gc.last.last} strings were broken" if @gc.last.last.positive?
+    errors
+  end
+
   def task_errors
-    errors = period_errors + timing_errors
+    errors = period_errors + timing_errors + gc_errors
     errors << "a task woke #{worst} ticks late" if worst > 1
     errors << 'the low-priority hog made no progress' if @hog.last <= @hog.first
     errors

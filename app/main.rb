@@ -7,6 +7,8 @@ require_relative 'log'
 module Tasks
   PERIOD = 10 # ticks
   REPORT = 1000 # ticks between timing reports
+  KEEP = 64 # strings the text task holds
+  STRINGS = 10_000 # between its reports
 
   #: () -> Integer
   def self.consumer
@@ -41,5 +43,29 @@ module Tasks
       Log.hw_log(3, 0, 0) if n.zero?
     end
     0
+  end
+
+  # The one task that uses the heap. A collection must not free or change the
+  # strings it keeps.
+  #: () -> Integer
+  def self.text
+    kept = Array.new(KEEP) { |i| "text #{i}" }
+    n = KEEP
+    broken = 0
+    loop do
+      broken += 1 unless replace(kept, n)
+      n += 1
+      Log.hw_log_gc(GC.count, n, broken) if (n % STRINGS).zero?
+    end
+    0
+  end
+
+  # Puts string number in the place of the oldest one; false if that one had changed.
+  #: (Array[String], Integer) -> bool
+  def self.replace(kept, number)
+    slot = number % KEEP
+    intact = kept[slot] == "text #{number - KEEP}"
+    kept[slot] = "text #{number}"
+    intact
   end
 end

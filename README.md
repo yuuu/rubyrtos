@@ -28,6 +28,7 @@ bundle exec rake lint      # RuboCop; lint:autocorrect applies its safe correcti
 ```
 
 `flash` and `board` use the one connected board; set `PORT` if there are several.
+They watch it for 10 seconds, or for `SECONDS`.
 
 `rake flash` overwrites the start of the flash, including any bootloader and
 partition table there. The chip's ROM copies the image to RAM and starts it, so
@@ -35,8 +36,9 @@ there is no second-stage bootloader, and code and data must fit in RAM together.
 The board is driven with the [esp_flash](https://github.com/yuuu/esp_flash) gem.
 The console is UART0 at 115200 bps.
 
-The demo has three tasks. `prod` posts a semaphore every 10 ms, `cons` waits for
-it, and `hog` spins without ever yielding the CPU.
+The demo has four tasks. `prod` posts a semaphore every 10 ms, `cons` waits for
+it, and `hog` spins without ever yielding the CPU. `text` makes strings all the time to
+keep the garbage collector busy, and checks that those it holds do not change.
 
 Every second the demo also prints the worst values since boot, in microseconds:
 
@@ -46,10 +48,10 @@ time late=29 irqoff=18 lost=0
 
 `late` is how long after its tick `prod` or `cons` got to run, `irqoff` the longest
 time with interrupts off, and `lost` the number of ticks that never reached the kernel.
-The log check fails on a lost tick or a `late` of 1 ms or more.
+The log check fails on a lost tick or a `late` of 500 us or more.
 
-The heap is the data RAM left after the stacks, about 130 KB. An allocation that does
-not fit makes Spinel collect garbage; if that is not enough, the firmware stops with
+The heap is the data RAM left after the stacks, about 115 KB. An allocation that does
+not fit makes Spinel collect all garbage; if that is not enough, the firmware stops with
 `PANIC exit`.
 
 ## Rules for kernel code
@@ -64,8 +66,8 @@ Methods of `Kern` also run inside interrupts, so they must not allocate memory.
 
 ## Not supported yet
 
-- GC with multiple tasks. GC roots are switched per task, but collection itself
-  is untested.
+- More than one task that uses the heap. Strings and arrays belong in a single
+  low-priority task, which the others can interrupt during a collection.
 - `rescue` inside a task. All tasks still share one exception stack.
 - Running code in place from flash (XIP), priority inheritance, Wi-Fi/BLE, and
   chips other than the ESP32-C3.

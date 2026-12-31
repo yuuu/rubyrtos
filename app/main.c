@@ -1,5 +1,6 @@
 /* Boots the demo: a consumer waiting on a semaphore, a producer that posts it
-   every 10 ms, and a CPU hog below both that never yields. */
+   every 10 ms, and below both a CPU hog and a task that keeps the
+   garbage collector busy, which never yield. */
 #include "app.h"
 #include "port.h"
 
@@ -33,6 +34,15 @@ void hw_log_timing(void) {
   hw_irq_restore(s);
 }
 
+void hw_log_gc(int runs, int strings, int broken) {
+  int s = hw_irq_save();
+  con_puts("gc runs="); con_putu(runs);
+  con_puts(" strings="); con_putu(strings);
+  con_puts(" broken="); con_putu(broken);
+  con_puts("\n");
+  hw_irq_restore(s);
+}
+
 static void idle(void) { for (;;) __asm__ volatile("wfi"); }
 
 int main(void) {
@@ -44,5 +54,6 @@ int main(void) {
   port_task(1, 3, (void (*)(void))sp_Tasks_s_consumer);
   port_task(2, 2, (void (*)(void))sp_Tasks_s_producer);
   port_task(3, 1, (void (*)(void))sp_Tasks_s_hog);
+  port_task(4, 1, (void (*)(void))sp_Tasks_s_text);
   port_start();
 }

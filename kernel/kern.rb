@@ -119,9 +119,22 @@ module Kern
     best
   end
 
+  # Wakes a waiting task and switches to it at once if its priority is higher.
+  # Not for interrupt handlers or with interrupts off.
   #: (Integer) -> Integer
   def self.sem_post(id)
     s = HW.hw_irq_save
+    task = sem_give(id)
+    preempt = task >= 0 && PRIO[task] > PRIO[VARS[CUR]]
+    HW.hw_irq_restore(s)
+    HW.hw_yield if preempt
+    0
+  end
+
+  # Wakes the highest-priority waiter and returns it, or counts the post and
+  # returns -1. Call with interrupts off.
+  #: (Integer) -> Integer
+  def self.sem_give(id)
     task = waiter(id)
     if task >= 0
       WAIT[task] = -1
@@ -129,7 +142,6 @@ module Kern
     else
       SEM[id] += 1
     end
-    HW.hw_irq_restore(s)
-    0
+    task
   end
 end

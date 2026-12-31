@@ -64,6 +64,9 @@ Methods of `Kern` also run inside interrupts, so they must not allocate memory.
 - Check the generated `build/app.c` for new uses of `sp_RbVal` or `sp_poly_*`.
 - Write type signatures as `#: (Integer) -> Integer`: with a space after the `#`,
   Spinel ignores them.
+- Wake a task with `Kern.sem_post` from a task and `Kern.sem_give` from an interrupt
+  handler. Only `sem_post` switches tasks, which a handler must not do itself: the
+  scheduler runs when it returns.
 
 ## Not supported yet
 

@@ -38,6 +38,20 @@ The console is UART0 at 115200 bps.
 The demo has three tasks. `prod` posts a semaphore every 10 ms, `cons` waits for
 it, and `hog` spins without ever yielding the CPU.
 
+Every second the demo also prints the worst values since boot, in microseconds:
+
+```
+time late=29 irqoff=18 lost=0
+```
+
+`late` is how long after its tick `prod` or `cons` got to run, `irqoff` the longest
+time with interrupts off, and `lost` the number of ticks that never reached the kernel.
+The log check fails on a lost tick or a `late` of 1 ms or more.
+
+The heap is the data RAM left after the stacks, about 130 KB. An allocation that does
+not fit makes Spinel collect garbage; if that is not enough, the firmware stops with
+`PANIC exit`.
+
 ## Rules for kernel code
 
 Methods of `Kern` also run inside interrupts, so they must not allocate memory.

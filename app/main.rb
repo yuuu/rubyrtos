@@ -6,6 +6,7 @@ require_relative 'log'
 # Demo tasks. app/main.c gives each one an id and a priority.
 module Tasks
   PERIOD = 10 # ticks
+  REPORT = 1000 # ticks between timing reports
 
   #: () -> Integer
   def self.consumer
@@ -26,6 +27,7 @@ module Tasks
       Kern.sleep_until(due)
       Log.hw_log(2, due, Kern.now)
       Kern.sem_post(0)
+      Log.hw_log_timing if (due % REPORT).zero?
     end
     0
   end

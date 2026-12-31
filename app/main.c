@@ -3,10 +3,14 @@
 #include "app.h"
 #include "port.h"
 
+static unsigned late_max;     /* worst wake-up of the two control tasks, in us */
+
 /* A line goes out whole: the lines of two tasks do not mix. */
 void hw_log(int task, int due, int now) {
   static unsigned hog;
+  unsigned late = task == 3 ? 0 : port_late_us(due);
   int s = hw_irq_save();
+  if (late > late_max) late_max = late;
   if (task == 3) {
     hog++;
   } else {
@@ -17,6 +21,15 @@ void hw_log(int task, int due, int now) {
     if (port_log_dropped) { con_puts(" DROPPED="); con_putu(port_log_dropped); }
     con_puts("\n");
   }
+  hw_irq_restore(s);
+}
+
+void hw_log_timing(void) {
+  int s = hw_irq_save();
+  con_puts("time late="); con_putu(late_max);
+  con_puts(" irqoff="); con_putu(port_irq_off_us());
+  con_puts(" lost="); con_putu(port_lost_ticks);
+  con_puts("\n");
   hw_irq_restore(s);
 }
 

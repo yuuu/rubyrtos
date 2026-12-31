@@ -3,8 +3,11 @@
 # Checks a console log of the demo in app/.
 class ConsoleLog
   LINE = /^(prod|cons) (\d+) at=(\d+) hog=(\d+) sw=\d+\r?$/
+  # The worst values since boot, in microseconds, and the ticks lost.
+  TIMING = /^time late=(\d+) irqoff=(\d+) lost=(\d+)\r?$/
   PERIOD = 10
-  MIN_PERIODS = 50
+  MIN_PERIODS = 200 # enough for a timing report
+  MAX_LATE = 1000 # microseconds
 
   def self.check(path)
     log = new(File.binread(path))
@@ -19,11 +22,13 @@ class ConsoleLog
     @prod = wakes(rows, 'prod')
     @cons = wakes(rows, 'cons')
     @hog = rows.map { |row| row[3].to_i }
+    @late, @irq_off, @lost = @text.scan(TIMING).last&.map(&:to_i)
   end
 
   def summary
     "#{@prod.size} periods, #{@prod.count { |due, at| due == at }} on the exact tick, " \
-      "worst #{worst} tick(s) late, hog #{@hog.last || '-'}"
+      "worst #{worst} tick(s) late, hog #{@hog.last || '-'}; " \
+      "worst wake-up #{@late || '-'} us, interrupts off #{@irq_off || '-'} us, #{@lost || '-'} tick(s) lost"
   end
 
   def errors = @errors ||= boot_errors + (enough? ? task_errors : ["only #{@prod.size} producer lines"])
@@ -56,8 +61,17 @@ class ConsoleLog
     errors
   end
 
+  def timing_errors
+    return ['no timing report'] unless @late
+
+    errors = []
+    errors << "a task woke #{@late} us late" if @late >= MAX_LATE
+    errors << "#{@lost} ticks were lost" if @lost.positive?
+    errors
+  end
+
   def task_errors
-    errors = period_errors
+    errors = period_errors + timing_errors
     errors << "a task woke #{worst} ticks late" if worst > 1
     errors << 'the low-priority hog made no progress' if @hog.last <= @hog.first
     errors

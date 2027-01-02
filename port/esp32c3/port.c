@@ -8,6 +8,15 @@
 #define REG(a) (*(volatile uint32_t *)(a))
 #define UART0_FIFO        REG(0x60000000)
 #define UART0_STATUS      REG(0x6000001C)
+#define GPIO_OUT_SET      REG(0x60004008)
+#define GPIO_OUT_CLEAR    REG(0x6000400C)
+#define GPIO_ENABLE_SET   REG(0x60004024)
+#define GPIO_IN           REG(0x6000403C)
+#define GPIO_STATUS       REG(0x60004044)
+#define GPIO_STATUS_CLEAR REG(0x6000404C)
+#define GPIO_PIN(n)       REG(0x60004074 + 4 * (n))
+#define GPIO_OUT_SEL(n)   REG(0x60004554 + 4 * (n))
+#define IO_MUX_GPIO(n)    REG(0x60009004 + 4 * (n))
 #define RTC_OPTIONS0      REG(0x60008000)
 #define RTC_WDTCONFIG0    REG(0x60008090)
 #define RTC_WDTWPROTECT   REG(0x600080A8)
@@ -26,13 +35,16 @@
 #define SYSTIMER_INT_CLR  REG(0x6002306C)
 #define SYSTEM_CPU_PER    REG(0x600C0008)
 #define SYSTEM_SYSCLK     REG(0x600C0058)
+#define INTMTX_GPIO       REG(0x600C2040)
 #define INTMTX_SYSTIMER0  REG(0x600C2094)
 #define CPU_INT_ENABLE    REG(0x600C2104)
 #define CPU_INT_TYPE      REG(0x600C2108)
 #define CPU_INT_PRI(n)    REG(0x600C2114 + 4 * (n))
 #define CPU_INT_THRESH    REG(0x600C2194)
 
-#define TICK_IRQ 5
+#define TICK_IRQ 5            /* CPU interrupt numbers */
+#define GPIO_IRQ 6
+#define GPIO_PINS 22
 #define TIMER_MHZ 16          /* SYSTIMER */
 #define TICK_PERIOD (1000 * TIMER_MHZ)
 #define ROOTS_MAX 32
@@ -158,16 +170,67 @@ unsigned port_late_us(int tick) {
 }
 unsigned port_irq_off_us(void) { return to_us(irq_off_max); }
 
+/* Buttons: a falling edge posts the pin's semaphore. The pin then stays quiet
+   until a task arms it again, so a bouncing contact cannot flood the CPU. */
+static int gpio_sem[GPIO_PINS];
+static uint32_t gpio_at;      /* when the last one interrupted */
+
+void port_button(int pin, int sem) {
+  gpio_sem[pin] = sem;
+  IO_MUX_GPIO(pin) = 1u << 12 | 2u << 10 | 1u << 9 | 1u << 8;   /* GPIO, input, pull-up */
+  GPIO_PIN(pin) = 2u << 7 | 1u << 2;          /* falling edge, open drain */
+  GPIO_OUT_SEL(pin) = 0x80;                   /* driven by GPIO_OUT, released */
+  GPIO_OUT_SET = 1u << pin;
+  GPIO_ENABLE_SET = 1u << pin;
+}
+/* Whether the pin is high and has not fallen since the last call. The status
+   bit records a fall even while the pin's interrupt is off. */
+int hw_button_quiet(int pin) {
+  if (GPIO_STATUS >> pin & 1) {
+    GPIO_STATUS_CLEAR = 1u << pin;
+    return 0;
+  }
+  return GPIO_IN >> pin & 1;
+}
+/* A fall since the last hw_button_quiet interrupts at once. */
+void hw_button_arm(int pin) { GPIO_PIN(pin) |= 1u << 13; }
+/* Moves the pin as the button does, and gives it time to settle. Open drain,
+   so it is safe while someone holds the button. */
+void hw_button_drive(int pin, int down) {
+  if (down) GPIO_OUT_CLEAR = 1u << pin;
+  else GPIO_OUT_SET = 1u << pin;
+  for (uint32_t t = timer_now(); timer_now() - t < 2 * TIMER_MHZ;) {}
+}
+unsigned port_button_us(void) { return to_us(timer_now() - gpio_at); }
+
+static void gpio_irq(void) {
+  uint32_t pins = GPIO_STATUS;
+  gpio_at = irq_off_at;
+  for (int pin = 0; pin < GPIO_PINS; pin++) {
+    if (!(pins >> pin & 1) || !(GPIO_PIN(pin) >> 13 & 1)) continue;
+    GPIO_STATUS_CLEAR = 1u << pin;
+    GPIO_PIN(pin) &= ~(1u << 13);
+    sp_Kern_s_sem_give(gpio_sem[pin]);
+  }
+}
+static void tick_irq(void) {
+  SYSTIMER_INT_CLR = 1;
+  port_irqs++;
+  check_tick();
+  sp_Kern_s_tick();
+  con_drain(0);
+}
+
 /* Called by start.S on the interrupt stack; returns the stack of the task to resume. */
 uint32_t *trap_c(uint32_t *sp, uint32_t cause) {
   irq_off_at = timer_now();
   task_sp[cur] = sp;
   if (cause >> 31) {
-    SYSTIMER_INT_CLR = 1;
-    port_irqs++;
-    check_tick();
-    sp_Kern_s_tick();
-    con_drain(0);
+    switch (cause & 31) {
+    case TICK_IRQ: tick_irq(); break;
+    case GPIO_IRQ: gpio_irq(); break;
+    default: halt("interrupt", cause & 31, sp[0]);
+    }
   } else if ((cause & 31) == 11) {
     sp[0] += 4;               /* ecall: resume after it */
   } else {
@@ -248,10 +311,12 @@ void port_start(void) {
   SYSTIMER_INT_ENA = 1;
   SYSTIMER_CONF |= 1u << 24;
   INTMTX_SYSTIMER0 = TICK_IRQ;
-  CPU_INT_TYPE &= ~(1u << TICK_IRQ);   /* level */
+  INTMTX_GPIO = GPIO_IRQ;
+  CPU_INT_TYPE &= ~(1u << TICK_IRQ | 1u << GPIO_IRQ);   /* level */
   CPU_INT_PRI(TICK_IRQ) = 5;
+  CPU_INT_PRI(GPIO_IRQ) = 5;
   CPU_INT_THRESH = 1;
-  CPU_INT_ENABLE = 1u << TICK_IRQ;
+  CPU_INT_ENABLE = 1u << TICK_IRQ | 1u << GPIO_IRQ;
   cur = (int)sp_Kern_s_schedule();
   port_resume(task_sp[cur]);
 }

@@ -10,7 +10,7 @@ def board_seconds = Integer(ENV.fetch('SECONDS', '10'))
 desc 'Boot the flash image in QEMU for 5 seconds and check the log'
 task qemu: :build do
   Emulator.record(Firmware::IMAGE, 5, 'build/qemu.log')
-  ConsoleLog.check('build/qemu.log')
+  ConsoleLog.check('build/qemu.log', button: false)
 end
 
 desc "Write the board's flash, run for 10 seconds and check the log (PORT=/dev/ttyACM0)"

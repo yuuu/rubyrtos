@@ -36,9 +36,10 @@ there is no second-stage bootloader, and code and data must fit in RAM together.
 The board is driven with the [esp_flash](https://github.com/yuuu/esp_flash) gem.
 The console is UART0 at 115200 bps.
 
-The demo has four tasks. `prod` posts a semaphore every 10 ms, `cons` waits for
+The demo has five tasks. `prod` posts a semaphore every 10 ms, `cons` waits for
 it, and `hog` spins without ever yielding the CPU. `text` makes strings all the time to
-keep the garbage collector busy, and checks that those it holds do not change.
+keep the garbage collector busy, and checks that those it holds do not change. `button`
+wakes when the BOOT button (GPIO9) is pressed.
 
 Every second the demo also prints the worst values since boot, in microseconds:
 
@@ -50,6 +51,17 @@ time prod=9 cons=29 irqoff=18 lost=0
 `prod`, so its time includes the output of `prod`. `irqoff` is the longest
 time with interrupts off, and `lost` the number of ticks that never reached the kernel.
 The log check fails on a lost tick or a wake-up 500 us late or more.
+
+The demo also presses the button itself once a second, by pulling the pin low for
+100 ms. It makes the contact bounce during the press and after the release, and the check
+fails unless each press counts once:
+
+```
+button 1 wake=9
+```
+
+`wake` is the worst time from the interrupt to the task, in microseconds. QEMU does not
+model GPIO, so there are no such lines there and `rake qemu` does not check them.
 
 The heap is the data RAM left after the stacks, about 115 KB. An allocation that does
 not fit makes Spinel collect all garbage; if that is not enough, the firmware stops with

@@ -25,6 +25,17 @@ void hw_log(int task, int due, int now) {
   hw_irq_restore(s);
 }
 
+void hw_log_button(int presses) {
+  static unsigned wake_max;
+  unsigned wake = port_button_us();
+  int s = hw_irq_save();
+  if (wake > wake_max) wake_max = wake;
+  con_puts("button "); con_putu(presses);
+  con_puts(" wake="); con_putu(wake_max);
+  con_puts("\n");
+  hw_irq_restore(s);
+}
+
 void hw_log_timing(void) {
   int s = hw_irq_save();
   con_puts("time prod="); con_putu(late_max[2]);
@@ -56,5 +67,7 @@ int main(void) {
   port_task(2, 2, (void (*)(void))sp_Tasks_s_producer);
   port_task(3, 1, (void (*)(void))sp_Tasks_s_hog);
   port_task(4, 1, (void (*)(void))sp_Tasks_s_text);
+  port_task(5, 4, (void (*)(void))sp_Tasks_s_button);
+  port_button(9, 1);          /* Tasks::BUTTON, Tasks::PRESSED */
   port_start();
 }

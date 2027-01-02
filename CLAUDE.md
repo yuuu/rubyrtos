@@ -48,5 +48,7 @@ the idle task. A larger priority number wins.
   `Kern.tick` and `Kern.schedule`, which already run with interrupts off.
 - The console is a ring buffer drained by the tick. Do not write to the UART directly
   from a task: waiting for it with interrupts off loses ticks.
+- QEMU does not model GPIO: registers read 0 and no interrupt comes. Check GPIO changes
+  on a board.
 - Set the SYSTIMER period before enabling its comparator; a zero period hangs QEMU.
 - Code and data all live in RAM. The linker script fails the build when they do not fit.
